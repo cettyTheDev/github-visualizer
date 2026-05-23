@@ -15,6 +15,12 @@ Use Git City and Gitbank as market references, but avoid copying the city format
 - Store render events for leaderboard momentum.
 - Export PNG for X/TG sharing.
 
+## Deployment Workflow
+
+- GitHub is the source of truth for frontend and backend code.
+- Vercel builds the frontend from the `web/` directory.
+- The API remains a separately hosted service and is configured through `VITE_API_BASE`.
+
 ## Differentiation Slots
 
 These are intentionally not baked into the first implementation:
