@@ -44,7 +44,7 @@ MOCK_SHOWCASE_SCORES = {
     "cloud-mender": 286,
 }
 
-app = FastAPI(title="GitHub Visualizer API", version="0.1.0")
+app = FastAPI(title="GitHub Visualizer API", version="0.1.1")
 
 app.add_middleware(
     CORSMiddleware,

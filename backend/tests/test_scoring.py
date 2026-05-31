@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import asyncio
+import tempfile
 import unittest
+from pathlib import Path
 
-from app.github_adapter import normalize_username
-from app.models import ContributionDay
+from app.github_adapter import CachedProvider, ProfileProvider, normalize_username
+from app.models import BuilderProfile, ContributionDay
 from app.scoring import builder_score, contribution_level, rank_for_score, streaks
+from app.storage import Store
 
 
 class ScoringTest(unittest.TestCase):
@@ -40,6 +44,51 @@ class ScoringTest(unittest.TestCase):
         self.assertEqual(normalize_username("@octocat"), "octocat")
         with self.assertRaises(ValueError):
             normalize_username("bad/user")
+        with self.assertRaises(ValueError):
+            normalize_username("-bad")
+        with self.assertRaises(ValueError):
+            normalize_username("bad-")
+        with self.assertRaises(ValueError):
+            normalize_username("bad--name")
+
+    def test_cache_ignores_profiles_from_other_source(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            store = Store(Path(temp_dir) / "app.db")
+            store.save_profile(make_profile("octocat", "mock"))
+            provider = CachedProvider(store, StaticGitHubProvider())
+
+            profile = asyncio.run(provider.get_profile("octocat"))
+
+        self.assertEqual(profile.source, "github")
+
+class StaticGitHubProvider(ProfileProvider):
+    source = "github"
+
+    async def get_profile(self, username: str, refresh: bool = False) -> BuilderProfile:
+        return make_profile(username, "github")
+
+
+def make_profile(username: str, source: str) -> BuilderProfile:
+    return BuilderProfile(
+        username=username,
+        display_name=username,
+        avatar_url=f"https://example.com/{username}.png",
+        html_url=f"https://github.com/{username}",
+        total_contributions=1,
+        current_streak=1,
+        longest_streak=1,
+        active_days=1,
+        public_repos=1,
+        total_stars=0,
+        followers=0,
+        calendar=[ContributionDay(date="2026-01-01", count=1, level=1)],
+        languages=[],
+        score=1,
+        rank="D",
+        city_seed="seed",
+        source=source,
+        fetched_at="2026-01-01T00:00:00+00:00",
+    )
 
 
 if __name__ == "__main__":

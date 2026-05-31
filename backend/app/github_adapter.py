@@ -23,6 +23,8 @@ LANGUAGES = [
 
 
 class ProfileProvider:
+    source: str | None = None
+
     async def get_profile(self, username: str, refresh: bool = False) -> BuilderProfile:
         raise NotImplementedError
 
@@ -36,7 +38,8 @@ class CachedProvider(ProfileProvider):
         normalized = normalize_username(username)
         if not refresh:
             cached = self.store.get_cached_profile(normalized)
-            if cached:
+            expected_source = getattr(self.provider, "source", None)
+            if cached and (expected_source is None or cached.source == expected_source):
                 return cached
         profile = await self.provider.get_profile(normalized, refresh=refresh)
         self.store.save_profile(profile)
@@ -44,6 +47,8 @@ class CachedProvider(ProfileProvider):
 
 
 class MockGitHubProvider(ProfileProvider):
+    source = "mock"
+
     async def get_profile(self, username: str, refresh: bool = False) -> BuilderProfile:
         normalized = normalize_username(username)
         seed = stable_seed(normalized)
@@ -109,6 +114,7 @@ class MockGitHubProvider(ProfileProvider):
 
 
 class GitHubGraphQLProvider(ProfileProvider):
+    source = "github"
     endpoint = "https://api.github.com/graphql"
 
     async def get_profile(self, username: str, refresh: bool = False) -> BuilderProfile:
@@ -146,14 +152,22 @@ class GitHubGraphQLProvider(ProfileProvider):
         }
         """
         headers = {"Authorization": f"Bearer {settings.github_token}"}
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.post(
-                self.endpoint,
-                json={"query": query, "variables": {"login": normalized}},
-                headers=headers,
-            )
-            resp.raise_for_status()
-            payload = resp.json()
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.post(
+                    self.endpoint,
+                    json={"query": query, "variables": {"login": normalized}},
+                    headers=headers,
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            raise RuntimeError(f"GitHub API returned HTTP {status}") from exc
+        except httpx.HTTPError as exc:
+            raise RuntimeError("GitHub API request failed") from exc
+        except ValueError as exc:
+            raise RuntimeError("GitHub API returned invalid JSON") from exc
         if payload.get("errors"):
             raise RuntimeError(payload["errors"][0].get("message", "GitHub GraphQL error"))
         user = payload["data"]["user"]
@@ -219,6 +233,8 @@ def normalize_username(username: str) -> str:
     allowed = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")
     if any(ch not in allowed for ch in value):
         raise ValueError("Invalid GitHub username")
+    if value.startswith("-") or value.endswith("-") or "--" in value:
+        raise ValueError("Invalid GitHub username")
     return value
 
 
@@ -262,4 +278,3 @@ def languages_from_repos(repos: list[dict]) -> list[LanguageShare]:
         LanguageShare(name=name, color=color, share=round(count / total, 3))
         for (name, color), count in ranked
     ]
-
