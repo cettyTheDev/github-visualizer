@@ -1,13 +1,23 @@
 # GitHub Visualizer
 
-Visual builder identity cards from GitHub contribution data.
+GitHub Visualizer turns public GitHub contribution data into a shareable 3D builder profile card. It combines a FastAPI backend, a Vite/React frontend, and a Three.js scene to render a lightweight identity card for developers and open-source maintainers.
 
-This repo is intentionally split for the planned deployment:
+The project is designed as an open-source maintainer workflow demo: the backend normalizes contribution signals, the frontend renders a visual card, and the deployment docs keep token-protected GitHub API calls on the server.
 
-- `web/`: Vite + React frontend, deployable on Vercel.
-- `backend/`: FastAPI service, deployable on a private server.
+## Repository Layout
 
-The first version uses deterministic mock GitHub data. The backend API shape is already designed so the data adapter can later be swapped to GitHub GraphQL without changing the frontend.
+- `web/`: Vite, React, Three.js, and React Three Fiber frontend.
+- `backend/`: FastAPI API service, profile scoring, GitHub GraphQL adapter, and SQLite render leaderboard.
+- `docs/`: deployment notes, product notes, and asset references.
+- `.github/`: issue templates, pull request template, and CI workflow.
+
+## Features
+
+- Input a GitHub username and render a builder profile.
+- Generate a score and rank from contribution activity, repositories, stars, followers, and streaks.
+- Use deterministic mock data for local demos or GitHub GraphQL data in production.
+- Record render events for a lightweight leaderboard.
+- Keep `GITHUB_TOKEN` on the backend only.
 
 ## Local Development
 
@@ -25,7 +35,7 @@ Frontend:
 
 ```bash
 cd web
-npm install
+npm ci
 npm run dev -- --host 0.0.0.0 --port 5173
 ```
 
@@ -35,14 +45,71 @@ Local dev uses Vite's `/api` proxy by default. Set `web/.env.local` only when th
 VITE_API_BASE=http://127.0.0.1:8890
 ```
 
-## Vercel Frontend
+## GitHub Data Mode
 
-Import the GitHub repository into Vercel with `web/` as the root directory. Use `npm ci`, `npm run build`, and `dist`; set `VITE_API_BASE` to the public backend API origin.
+The default backend mode is deterministic mock data:
 
-## MVP Scope
+```bash
+DATA_SOURCE=mock
+```
 
-- Input a GitHub username.
-- Generate a builder profile from normalized contribution data.
-- Render a shareable builder mech card experience.
-- Record render events for a lightweight leaderboard.
-- Keep token-protected GitHub calls on the backend only.
+To use real GitHub data, create `backend/.env` from `backend/.env.example` and set:
+
+```bash
+DATA_SOURCE=github
+GITHUB_TOKEN=<server-side-github-token>
+```
+
+The frontend must never receive `GITHUB_TOKEN`.
+
+## Tests and CI
+
+Backend:
+
+```bash
+cd backend
+PYTHONPATH=. python3 -m unittest discover -s tests
+```
+
+Frontend:
+
+```bash
+cd web
+npm run lint
+npm run build
+```
+
+GitHub Actions runs backend tests plus frontend type-check and build on pull requests and pushes to `main`.
+
+## Deployment
+
+Deploy `web/` to Vercel with:
+
+```text
+Root Directory: web
+Install Command: npm ci
+Build Command: npm run build
+Output Directory: dist
+```
+
+Run the backend on a private server behind nginx or another reverse proxy. See [docs/deployment.md](docs/deployment.md) for the systemd and nginx outline.
+
+## Contributing
+
+Contributions are welcome for scoring logic, GitHub data quality, accessibility, visual polish, deployment docs, CI hardening, and tests. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening larger changes.
+
+Good first maintenance tasks include:
+
+- Add regression tests for scoring edge cases.
+- Improve GitHub GraphQL error handling.
+- Add accessible fallbacks for the 3D scene.
+- Extend deployment documentation.
+- Add screenshots or preview assets to the README.
+
+## Security
+
+Report suspected vulnerabilities privately. Do not open public issues for token exposure or backend authorization problems. See [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT
